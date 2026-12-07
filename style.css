@@ -147,6 +147,27 @@ body {
   letter-spacing: 0;
 }
 
+#combo.combo-active {
+  font-size: 22px;
+  color: #ffb74d;
+}
+
+#board.shake {
+  animation: shake 0.35s ease-out;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 2px); }
+  40% { transform: translate(5px, -2px); }
+  60% { transform: translate(-3px, 1px); }
+  80% { transform: translate(3px, -1px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #board.shake { animation: none; }
+}
+
 #next-canvas {
   display: block;
   border: 1px solid var(--border);

@@ -47,6 +47,12 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Pieza fantasma** (_ghost piece_): muestra dónde aterrizará la pieza actual.
 - **Vista previa** de la siguiente pieza.
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
+- **Combos y bonificaciones**:
+  - **Combo encadenado**: cada pieza seguida que elimina líneas multiplica la puntuación (x2, x3, x4… hasta x10). Una pieza que no limpia rompe el combo (los power-ups no lo rompen).
+  - **T-spin**: si la T se fija justo después de rotar y 3 de sus 4 esquinas están ocupadas, puntúa 400 / 800 / 1200 / 1600 (0–3 líneas) × nivel.
+  - **Back-to-Back (B2B)**: dos limpiezas difíciles seguidas (Tetris o T-spin con líneas) valen ×1.5.
+  - **Perfect Clear**: dejar el tablero vacío suma 800 / 1200 / 1800 / 2000 × nivel extra.
+  - **Efectos**: textos flotantes, destello de las filas, sacudida del tablero en las jugadas grandes y sonidos sintetizados cuyo tono sube con el combo (<kbd>M</kbd> silencia).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Pausa** y **Game Over** con opción de reinicio.
 
@@ -92,6 +98,7 @@ Después abre `http://localhost:8000` en el navegador.
 | `↓`       | Soft drop (bajar más rápido)      |
 | `Espacio` | Hard drop (caída instantánea)     |
 | `P`       | Pausar / reanudar                 |
+| `M`       | Activar / silenciar el sonido     |
 
 ---
 
@@ -185,6 +192,8 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `HOLLOW_CHANCE` | Probabilidad de la pieza 3×3 hueca      | `0.03`                |
 | `POWERUP_EVERY` | Líneas necesarias para cada power-up    | `5`                   |
 | `FREEZE_MS`    | Duración del Congelar en ms              | `5000`                |
+| `MAX_COMBO_MULT` | Tope del multiplicador de combo        | `10`                  |
+| `B2B_FACTOR`   | Multiplicador del Back-to-Back           | `1.5`                 |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
 
