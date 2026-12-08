@@ -98,6 +98,15 @@ const restartBtn = document.getElementById('restart-btn');
 const themeToggle = document.getElementById('theme-toggle');
 const powerupEl = document.getElementById('powerup');
 const comboEl = document.getElementById('combo');
+const pauseMenu = document.getElementById('pause-menu');
+const resumeBtn = document.getElementById('resume-btn');
+const pauseRestartBtn = document.getElementById('pause-restart-btn');
+const controlsBtn = document.getElementById('controls-btn');
+const pauseControls = document.getElementById('pause-controls');
+const startLevelSelect = document.getElementById('start-level');
+
+const MAX_START_LEVEL = 15;
+const RESUME_LOCK_MS = 150; // tras cerrar el menú se ignoran las teclas del juego este tiempo
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
 let singleReward; // true tras un Tetris: la siguiente pieza generada será un single 1×1
@@ -112,6 +121,10 @@ let popups = [];    // textos flotantes { text, color, ms }
 let flashes = [];   // filas eliminadas que destellan { rows, ms }
 let muted = false;
 let audioCtx = null;
+let startLevel = 1;   // nivel inicial elegido en el menú de pausa (persistido en localStorage)
+let baseLevel;        // nivel inicial de la partida en curso (startLevel al llamar a init())
+let inputLockUntil = 0;  // performance.now() hasta el que se ignoran las teclas del juego
+let ignoreRepeat = false; // tras cerrar el menú se ignoran las repeticiones de teclas mantenidas
 
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -128,6 +141,11 @@ function applyTheme(theme) {
   const isLight = theme === 'light';
   themeToggle.textContent = isLight ? 'Modo oscuro' : 'Modo claro';
   themeToggle.setAttribute('aria-pressed', String(isLight));
+}
+
+// Milisegundos entre caídas automáticas para un nivel dado
+function levelInterval(lv) {
+  return Math.max(100, 1000 - (lv - 1) * 90);
 }
 
 function createBoard() {
@@ -241,8 +259,8 @@ function clearLines() {
       powerupPending = true;
       nextPowerupAt += POWERUP_EVERY;
     }
-    level = Math.floor(lines / 10) + 1;
-    dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+    level = Math.max(baseLevel, Math.floor(lines / 10) + 1);
+    dropInterval = levelInterval(level);
     updateHUD();
   }
   return cleared;
@@ -675,18 +693,62 @@ function endGame() {
   overlay.classList.remove('hidden');
 }
 
+// ---- Menú de pausa ----
+
+function openPauseMenu() {
+  if (gameOver || paused) return;
+  paused = true;
+  cancelAnimationFrame(animId);
+  setControlsVisible(false);
+  pauseMenu.classList.remove('hidden');
+  resumeBtn.focus();
+}
+
+// Cierra el menú sin arrancar el bucle; evita que Space/Enter reactiven un botón enfocado
+function hidePauseMenu() {
+  if (pauseMenu.contains(document.activeElement)) document.activeElement.blur();
+  pauseMenu.classList.add('hidden');
+}
+
+// Bloqueo breve de las teclas del juego para que nada se mueva por accidente al volver
+function lockInput() {
+  inputLockUntil = performance.now() + RESUME_LOCK_MS;
+  ignoreRepeat = true;
+}
+
+function resumeGame() {
+  if (gameOver || !paused) return;
+  hidePauseMenu();
+  paused = false;
+  lockInput();
+  lastTime = performance.now();
+  cancelAnimationFrame(animId);
+  animId = requestAnimationFrame(loop);
+}
+
 function togglePause() {
-  if (gameOver) return;
-  paused = !paused;
-  if (!paused) {
-    lastTime = performance.now();
-    loop(lastTime);
-  } else {
-    cancelAnimationFrame(animId);
-    overlayTitle.textContent = 'PAUSA';
-    overlayScore.textContent = '';
-    overlay.classList.remove('hidden');
-  }
+  if (paused) resumeGame();
+  else openPauseMenu();
+}
+
+function setControlsVisible(visible) {
+  pauseControls.classList.toggle('hidden', !visible);
+  controlsBtn.textContent = visible ? 'Ocultar controles' : 'Ver controles';
+  controlsBtn.setAttribute('aria-expanded', String(visible));
+}
+
+// Mueve el foco entre los controles del menú con ↑/↓
+function focusMenuItem(step) {
+  const items = [...pauseMenu.querySelectorAll('button, select')];
+  const i = items.indexOf(document.activeElement);
+  const nextIndex = i < 0 ? 0 : (i + step + items.length) % items.length;
+  items[nextIndex].focus();
+}
+
+function setStartLevel(lv) {
+  startLevel = Math.min(MAX_START_LEVEL, Math.max(1, Math.floor(lv) || 1));
+  startLevelSelect.value = String(startLevel);
+  try { localStorage.setItem('startLevel', String(startLevel)); } catch (e) { /* ignorar */ }
 }
 
 function loop(ts) {
@@ -721,7 +783,8 @@ function init() {
   board = createBoard();
   score = 0;
   lines = 0;
-  level = 1;
+  baseLevel = startLevel;
+  level = baseLevel;
   paused = false;
   gameOver = false;
   singleReward = false;
@@ -735,22 +798,46 @@ function init() {
   lastMoveRotate = false;
   popups = [];
   flashes = [];
-  dropInterval = 1000;
+  dropInterval = levelInterval(level);
   dropAccum = 0;
   lastTime = performance.now();
   next = randomPiece();
   spawn();
   updateHUD();
   overlay.classList.add('hidden');
+  hidePauseMenu();
   cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
 }
 
 document.addEventListener('keydown', e => {
   ensureAudio(); // el navegador solo permite crear el audio tras una interacción
-  if (e.code === 'KeyP') { togglePause(); return; }
-  if (e.code === 'KeyM') { toggleMute(); return; }
-  if (paused || gameOver) return;
+  // Escape en el selector de nivel solo cierra su desplegable, no el menú
+  if (e.code === 'Escape' && e.target === startLevelSelect) return;
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (!e.repeat) togglePause(); // mantener la tecla no abre y cierra el menú en bucle
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyM') { if (!e.repeat) toggleMute(); return; }
+  if (gameOver) return;
+  if (paused) {
+    // Menú abierto: las teclas del juego no hacen nada; ↑/↓ recorren las opciones
+    // (salvo en el selector, donde cambian el nivel). Enter/Space activan el botón enfocado.
+    if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && e.target !== startLevelSelect) {
+      e.preventDefault();
+      focusMenuItem(e.code === 'ArrowUp' ? -1 : 1);
+    } else if (e.code === 'Tab') {
+      // El foco no sale del menú (no se puede llegar a los botones de detrás)
+      e.preventDefault();
+      focusMenuItem(e.shiftKey ? -1 : 1);
+    }
+    return;
+  }
+  // Tras cerrar el menú: bloqueo breve y sin repeticiones de teclas mantenidas desde la pausa
+  if (!e.repeat) ignoreRepeat = false; // una pulsación nueva vuelve a admitir repeticiones
+  if (performance.now() < inputLockUntil) { e.preventDefault(); return; }
+  if (e.repeat && ignoreRepeat) { e.preventDefault(); return; }
   switch (e.code) {
     case 'ArrowLeft':
       if (!collide(current.shape, current.x - 1, current.y)) { current.x--; lastMoveRotate = false; }
@@ -775,6 +862,19 @@ document.addEventListener('keydown', e => {
 
 restartBtn.addEventListener('click', init);
 
+resumeBtn.addEventListener('click', resumeGame);
+pauseRestartBtn.addEventListener('click', () => {
+  init();
+  lockInput();
+});
+controlsBtn.addEventListener('click', () => {
+  setControlsVisible(pauseControls.classList.contains('hidden'));
+});
+for (let lv = 1; lv <= MAX_START_LEVEL; lv++) startLevelSelect.add(new Option(String(lv), String(lv)));
+startLevelSelect.addEventListener('change', () => setStartLevel(Number(startLevelSelect.value)));
+// Clic en el fondo oscuro del menú = reanudar
+pauseMenu.addEventListener('click', e => { if (e.target === pauseMenu) resumeGame(); });
+
 themeToggle.addEventListener('click', () => {
   const theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   applyTheme(theme);
@@ -787,6 +887,9 @@ themeToggle.addEventListener('click', () => {
 let savedTheme = 'dark';
 try { if (localStorage.getItem('theme') === 'light') savedTheme = 'light'; } catch (e) { /* ignorar */ }
 try { muted = localStorage.getItem('muted') === '1'; } catch (e) { /* ignorar */ }
+let savedStartLevel = 1;
+try { savedStartLevel = Number(localStorage.getItem('startLevel')) || 1; } catch (e) { /* ignorar */ }
+setStartLevel(savedStartLevel);
 applyTheme(savedTheme);
 
 init();
