@@ -4,7 +4,7 @@ const COLS = 10;
 const ROWS = 20;
 const BLOCK = 30;
 
-const COLORS = [
+const RETRO_COLORS = [
   null,
   '#4dd0e1', // I - cyan
   '#ffd54f', // O - yellow
@@ -25,6 +25,119 @@ const COLORS = [
   '#4fc3f7', // power-up Congelar
   '#ffffff', // comodín (se dibuja con degradado arcoíris)
 ];
+
+// ---- Skins visuales: paleta (mismo índice que PIECES; 0 = null, 18 = comodín) y forma de dibujar cada bloque ----
+
+// Retro: bloque cuadrado plano con un brillo arriba (estilo original)
+function drawCellRetro(context, px, py, s, color) {
+  context.fillStyle = color;
+  context.fillRect(px, py, s, s);
+  context.fillStyle = shineColor;
+  context.fillRect(px, py, s, 4);
+}
+
+// Neon: brillo difuso alrededor del bloque con shadowBlur
+function drawCellNeon(context, px, py, s, color) {
+  context.shadowColor = typeof color === 'string' ? color : '#ffffff';
+  context.shadowBlur = Math.max(6, s * 0.45);
+  context.fillStyle = color;
+  context.fillRect(px + 2, py + 2, s - 4, s - 4);
+  context.shadowBlur = 0;
+  context.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  context.fillRect(px + 5, py + 5, s - 10, 2);
+}
+
+// Traza un rectángulo con esquinas redondeadas (sin depender de context.roundRect)
+function roundedRectPath(context, x, y, w, h, r) {
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.arcTo(x + w, y, x + w, y + h, r);
+  context.arcTo(x + w, y + h, x, y + h, r);
+  context.arcTo(x, y + h, x, y, r);
+  context.arcTo(x, y, x + w, y, r);
+  context.closePath();
+}
+
+// Pastel: bloque redondeado con un brillo suave
+function drawCellPastel(context, px, py, s, color) {
+  const r = Math.max(3, s * 0.25);
+  roundedRectPath(context, px + 1, py + 1, s - 2, s - 2, r);
+  context.fillStyle = color;
+  context.fill();
+  context.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  roundedRectPath(context, px + 3, py + 3, s - 6, s * 0.35, r * 0.6);
+  context.fill();
+}
+
+// Pixel art: biseles claros/oscuros y una textura de cuadraditos sobre el bloque
+function drawCellPixel(context, px, py, s, color) {
+  const u = Math.max(2, Math.floor(s / 7)); // tamaño de un "píxel"
+  context.fillStyle = color;
+  context.fillRect(px, py, s, s);
+  // Bisel: luz arriba/izquierda, sombra abajo/derecha
+  context.fillStyle = 'rgba(255, 255, 255, 0.45)';
+  context.fillRect(px, py, s, u);
+  context.fillRect(px, py, u, s);
+  context.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  context.fillRect(px, py + s - u, s, u);
+  context.fillRect(px + s - u, py, u, s);
+  // Textura: patrón de cuadraditos alternos en el interior
+  context.fillStyle = 'rgba(0, 0, 0, 0.12)';
+  for (let yy = py + u; yy < py + s - u; yy += u)
+    for (let xx = px + u; xx < px + s - u; xx += u)
+      if (((xx - px) / u + (yy - py) / u) % 2 === 0)
+        context.fillRect(xx, yy, Math.min(u, px + s - u - xx), Math.min(u, py + s - u - yy));
+  // Destello en la esquina superior izquierda
+  context.fillStyle = 'rgba(255, 255, 255, 0.6)';
+  context.fillRect(px + u, py + u, u, u);
+}
+
+const SKINS = {
+  retro: {
+    name: 'Retro',
+    colors: RETRO_COLORS,
+    drawCell: drawCellRetro,
+  },
+  neon: {
+    name: 'Neon',
+    grid: '#111122',    // el fondo negro lo pone style.css con :root[data-skin="neon"]
+    colors: [
+      null,
+      '#00f0ff', '#fff200', '#d400ff', '#39ff14', '#ff073a', '#2979ff', '#ff8c00',
+      '#ff2bd6', '#ffd000', '#7c4dff', '#c6ff00', '#b0bec5',
+      '#ff1744', '#ffea00', '#e040fb', '#1de9b6', '#18ffff',
+      '#ffffff',
+    ],
+    drawCell: drawCellNeon,
+  },
+  pastel: {
+    name: 'Pastel',
+    colors: [
+      null,
+      '#a8e6ef', '#fdf1a6', '#d7b8f3', '#b9e8c1', '#f7b2b7', '#b5d3f7', '#fcd5a5',
+      '#f9c0dc', '#d9c4b8', '#bcc3ef', '#e2efb0', '#c4cdd3',
+      '#f4a3a8', '#f9e79f', '#d2a8e6', '#a3dccf', '#aee1f9',
+      '#ffffff',
+    ],
+    drawCell: drawCellPastel,
+  },
+  pixel: {
+    name: 'Pixel art',
+    colors: [
+      null,
+      '#3cbcfc', '#f8d838', '#b053d8', '#58d854', '#e45c10', '#0078f8', '#fc9838',
+      '#f878f8', '#ac7c00', '#6844fc', '#b8f818', '#7c7c7c',
+      '#d82800', '#fce0a8', '#9878f8', '#00a844', '#a4e4fc',
+      '#ffffff',
+    ],
+    drawCell: drawCellPixel,
+  },
+};
+const DEFAULT_SKIN = 'retro';
+
+let skinName = DEFAULT_SKIN;
+let skin = SKINS[DEFAULT_SKIN];
+let COLORS = skin.colors;
 
 // Power-ups: piezas 1×1 que, al aterrizar, aplican su efecto en lugar de quedarse en el tablero
 const BOMB_TYPE = 13;
@@ -98,6 +211,7 @@ const restartBtn = document.getElementById('restart-btn');
 const themeToggle = document.getElementById('theme-toggle');
 const powerupEl = document.getElementById('powerup');
 const comboEl = document.getElementById('combo');
+const skinSelect = document.getElementById('skin-select');
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
 let singleReward; // true tras un Tetris: la siguiente pieza generada será un single 1×1
@@ -128,6 +242,16 @@ function applyTheme(theme) {
   const isLight = theme === 'light';
   themeToggle.textContent = isLight ? 'Modo oscuro' : 'Modo claro';
   themeToggle.setAttribute('aria-pressed', String(isLight));
+}
+
+// Cambia la skin activa: paleta (COLORS), forma de los bloques y fondo del tablero
+function applySkin(name) {
+  if (!Object.hasOwn(SKINS, name)) name = DEFAULT_SKIN;
+  skinName = name;
+  skin = SKINS[name];
+  COLORS = skin.colors;
+  document.documentElement.dataset.skin = name; // el CSS usa el atributo para el fondo del tablero
+  skinSelect.value = name;
 }
 
 function createBoard() {
@@ -573,18 +697,17 @@ function drawBlock(context, x, y, colorIndex, size, alpha, dir) {
   if (!colorIndex) return;
   const px = x * size + 1, py = y * size + 1, s = size - 2;
   context.globalAlpha = alpha ?? 1;
+  let color;
   if (colorIndex === WILD_TYPE) {
-    const g = context.createLinearGradient(px, py, px + s, py + s);
+    color = context.createLinearGradient(px, py, px + s, py + s);
     ['#ef5350', '#fdd835', '#66bb6a', '#42a5f5', '#ab47bc'].forEach((col, i, arr) =>
-      g.addColorStop(i / (arr.length - 1), col));
-    context.fillStyle = g;
+      color.addColorStop(i / (arr.length - 1), col));
   } else {
-    context.fillStyle = COLORS[colorIndex];
+    color = COLORS[colorIndex];
   }
-  context.fillRect(px, py, s, s);
-  // highlight
-  context.fillStyle = shineColor;
-  context.fillRect(px, py, s, 4);
+  // La skin decide la forma y el relleno del bloque
+  skin.drawCell(context, px, py, s, color);
+  context.shadowBlur = 0; // que el glow de Neon no afecte a iconos, rejilla ni efectos
 
   // Power-ups y comodines llevan un icono encima
   const info = POWERUP_INFO[colorIndex];
@@ -606,7 +729,7 @@ function drawBlock(context, x, y, colorIndex, size, alpha, dir) {
 }
 
 function drawGrid() {
-  ctx.strokeStyle = gridColor;
+  ctx.strokeStyle = skin.grid || gridColor;
   ctx.lineWidth = 0.5;
   for (let c = 1; c < COLS; c++) {
     ctx.beginPath();
@@ -747,6 +870,7 @@ function init() {
 }
 
 document.addEventListener('keydown', e => {
+  if (e.target === skinSelect) return; // las teclas en el selector de skin no mueven la pieza
   ensureAudio(); // el navegador solo permite crear el audio tras una interacción
   if (e.code === 'KeyP') { togglePause(); return; }
   if (e.code === 'KeyM') { toggleMute(); return; }
@@ -784,9 +908,20 @@ themeToggle.addEventListener('click', () => {
   drawNext();
 });
 
+skinSelect.addEventListener('change', () => {
+  applySkin(skinSelect.value);
+  try { localStorage.setItem('skin', skinName); } catch (e) { /* ignorar */ }
+  skinSelect.blur(); // las flechas y Space vuelven a controlar la pieza
+  draw();
+  drawNext();
+});
+
 let savedTheme = 'dark';
 try { if (localStorage.getItem('theme') === 'light') savedTheme = 'light'; } catch (e) { /* ignorar */ }
 try { muted = localStorage.getItem('muted') === '1'; } catch (e) { /* ignorar */ }
 applyTheme(savedTheme);
+let savedSkin = DEFAULT_SKIN;
+try { savedSkin = localStorage.getItem('skin') || DEFAULT_SKIN; } catch (e) { /* ignorar */ }
+applySkin(savedSkin); // valida el valor guardado y vuelve a Retro si no existe
 
 init();
